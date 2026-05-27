@@ -23,6 +23,7 @@ func main() {
 		buildkiteQueue         = flag.String("queue", "default", "The queue to watch in the metrics")
 		buildkiteAgentToken    = flag.String("agent-token", "", "A buildkite agent registration token")
 		includeWaiting         = flag.Bool("include-waiting", false, "Whether to include jobs behind a wait step for scaling")
+		scheduledJobsOnly      = flag.Bool("scheduled-jobs-only", false, "Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)")
 
 		// scale in/out params
 		scaleInFactor    = flag.Float64("scale-in-factor", 1.0, "A factor to apply to scale ins")
@@ -65,6 +66,7 @@ func main() {
 		PublishCloudWatchMetrics: *cwMetrics,
 		DryRun:                   *dryRun,
 		IncludeWaiting:           *includeWaiting,
+		ScheduledJobsOnly:        *scheduledJobsOnly,
 		ScaleInParams: scaler.ScaleParams{
 			Factor:         *scaleInFactor,
 			CooldownPeriod: *scaleInCooldown,

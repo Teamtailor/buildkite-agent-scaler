@@ -31,6 +31,7 @@ type Params struct {
 	PublishCloudWatchMetrics       bool
 	DryRun                         bool
 	IncludeWaiting                 bool
+	ScheduledJobsOnly              bool // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
 	ScaleInParams                  ScaleParams
 	ScaleOutParams                 ScaleParams
 	InstanceBuffer                 int
@@ -89,6 +90,7 @@ func NewScaler(client *buildkite.Client, cfg aws.Config, params Params) (*Scaler
 
 	scaler.scaling = ScalingCalculator{
 		includeWaiting:        params.IncludeWaiting,
+		scheduledJobsOnly:     params.ScheduledJobsOnly,
 		agentsPerInstance:     params.AgentsPerInstance,
 		availabilityThreshold: params.AvailabilityThreshold,
 		elasticCIMode:         params.ElasticCIMode,

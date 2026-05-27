@@ -71,6 +71,7 @@ func Handler(ctx context.Context, evt json.RawMessage) (string, error) {
 	scaleOutFactor := math.Abs(EnvFloat("SCALE_OUT_FACTOR"))
 	scaleOnlyAfterAllEvent := EnvBool("SCALE_ONLY_AFTER_ALL_EVENT")
 	includeWaiting := EnvBool("INCLUDE_WAITING")
+	scheduledJobsOnly := EnvBool("SCHEDULED_JOBS_ONLY")
 	instanceBuffer := EnvInt("INSTANCE_BUFFER", 0)
 	maxDescribeScalingActivitiesPages := EnvInt("MAX_DESCRIBE_SCALING_ACTIVITIES_PAGES", -1)
 	availabilityThreshold := EnvFloat("AVAILABILITY_THRESHOLD", 0.5) // Default to 50%
@@ -171,6 +172,7 @@ func Handler(ctx context.Context, evt json.RawMessage) (string, error) {
 		AutoScalingGroupName: asgName,
 		AgentsPerInstance:    agentsPerInstance,
 		IncludeWaiting:       includeWaiting,
+		ScheduledJobsOnly:    scheduledJobsOnly,
 		ScaleInParams: scaler.ScaleParams{
 			CooldownPeriod: scaleInCooldownPeriod,
 			Factor:         scaleInFactor,

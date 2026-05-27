@@ -10,6 +10,7 @@ import (
 
 type ScalingCalculator struct {
 	includeWaiting        bool
+	scheduledJobsOnly     bool    // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
 	agentsPerInstance     int
 	availabilityThreshold float64 // Availability threshold, e.g. 0.5 for 50%
 	elasticCIMode         bool    // Special mode for Elastic CI Stack with additional safety checks
@@ -99,14 +100,20 @@ func (sc *ScalingCalculator) DesiredCount(metrics *buildkite.AgentMetrics, asg *
 	// Calculate agents required for workload
 	agentsRequired := metrics.ScheduledJobs
 
-	// If waiting jobs are greater than running jobs then optionally
-	// use waiting jobs for scaling so that we have instances booted
-	// by the time we get to them. This is a gamble, as if the instances
-	// scale down before the jobs get scheduled, it's a huge waste.
-	if sc.includeWaiting && metrics.WaitingJobs > metrics.RunningJobs {
-		agentsRequired += metrics.WaitingJobs
-	} else {
-		agentsRequired += metrics.RunningJobs
+	// scheduledJobsOnly drops the RunningJobs term entirely. This is required
+	// for hybrid setups where another fleet on the same queue handles the
+	// baseline running load, so this scaler must only react to genuinely
+	// unhandled (Scheduled) work.
+	if !sc.scheduledJobsOnly {
+		// If waiting jobs are greater than running jobs then optionally
+		// use waiting jobs for scaling so that we have instances booted
+		// by the time we get to them. This is a gamble, as if the instances
+		// scale down before the jobs get scheduled, it's a huge waste.
+		if sc.includeWaiting && metrics.WaitingJobs > metrics.RunningJobs {
+			agentsRequired += metrics.WaitingJobs
+		} else {
+			agentsRequired += metrics.RunningJobs
+		}
 	}
 
 	var desired int64

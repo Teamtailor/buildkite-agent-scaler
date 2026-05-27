@@ -252,6 +252,36 @@ func TestScalingOutWithoutError(t *testing.T) {
 			currentDesiredCapacity:  1,
 			expectedDesiredCapacity: 1,
 		},
+		// ScheduledJobsOnly: scale only for ScheduledJobs, ignore RunningJobs
+		// (used for hybrid setups where another fleet handles the running load)
+		{
+			metrics: buildkite.AgentMetrics{
+				ScheduledJobs: 3,
+				RunningJobs:   140,
+				WaitingJobs:   2,
+				TotalAgents:   0,
+			},
+			params: Params{
+				AgentsPerInstance: 1,
+				ScheduledJobsOnly: true,
+			},
+			currentDesiredCapacity:  0,
+			expectedDesiredCapacity: 3,
+		},
+		// ScheduledJobsOnly with no scheduled work: stay at 0 even if running is high
+		{
+			metrics: buildkite.AgentMetrics{
+				ScheduledJobs: 0,
+				RunningJobs:   140,
+				TotalAgents:   0,
+			},
+			params: Params{
+				AgentsPerInstance: 1,
+				ScheduledJobsOnly: true,
+			},
+			currentDesiredCapacity:  0,
+			expectedDesiredCapacity: 0,
+		},
 	} {
 		t.Run("", func(t *testing.T) {
 			asg := &asgTestDriver{
@@ -267,6 +297,7 @@ func TestScalingOutWithoutError(t *testing.T) {
 				elasticCIMode:          false,
 				scaling: ScalingCalculator{
 					includeWaiting:        tc.params.IncludeWaiting,
+					scheduledJobsOnly:     tc.params.ScheduledJobsOnly,
 					agentsPerInstance:     tc.params.AgentsPerInstance,
 					availabilityThreshold: 0, // Disable availability threshold for tests
 				},
@@ -416,6 +447,7 @@ func TestScalingInWithoutError(t *testing.T) {
 				bk:          &buildkiteTestDriver{metrics: tc.metrics},
 				scaling: ScalingCalculator{
 					includeWaiting:        tc.params.IncludeWaiting,
+					scheduledJobsOnly:     tc.params.ScheduledJobsOnly,
 					agentsPerInstance:     tc.params.AgentsPerInstance,
 					availabilityThreshold: 0, // Disable availability threshold for tests
 				},

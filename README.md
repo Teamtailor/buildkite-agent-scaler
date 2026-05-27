@@ -7,6 +7,32 @@ An AWS lambda function that handles the scaling of an
 In practice, we've seen 300% faster initial scale-ups with this lambda vs native AutoScaling rules.
 🚀
 
+## Teamtailor fork
+
+This fork adds **`SCHEDULED_JOBS_ONLY`** (env var) / **`-scheduled-jobs-only`** (CLI flag).
+When set, the scaler ignores `RunningJobs` when computing desired capacity and only
+scales for `ScheduledJobs`. Required for hybrid setups where another fleet on the
+same Buildkite queue handles the baseline running load (e.g. Hetzner bare-metal
+agents plus AWS overflow); without this flag, the queue-wide `RunningJobs` count
+would drive the overflow ASG to its max whenever the primary fleet is busy.
+
+Default behaviour is unchanged — opting in requires explicitly setting the flag.
+
+### Building and uploading from a dev machine
+
+The Terraform module loads the Lambda from
+`s3://${bucket}/buildkite-agent-scaler/v${version}/handler{,-arm64}.zip`. To publish
+a build from your laptop:
+
+```sh
+VERSION=1.0.0-teamtailor BUCKET=teamtailor-buildkite-artifacts ./scripts/upload-to-s3.sh
+```
+
+Requires Docker, `zip`, and AWS credentials with write access to the bucket.
+The script builds amd64 + arm64 binaries inside a `golang:1.26` container, so
+no host Go toolchain is needed. Bump `VERSION` for each new build; the
+Terraform module references it via `buildkite_agent_scaler_version_override`.
+
 ## Why?
 
 The [Elastic CI Stack][] depends on being able to scale up quickly from zero instances in response
