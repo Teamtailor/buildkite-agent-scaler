@@ -10,7 +10,8 @@ import (
 
 type ScalingCalculator struct {
 	includeWaiting        bool
-	scheduledJobsOnly     bool    // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
+	scheduledJobsOnly     bool          // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
+	backlogDelay          time.Duration // If > 0, suppress the ScheduledJobs term until the backlog has persisted this long
 	agentsPerInstance     int
 	availabilityThreshold float64 // Availability threshold, e.g. 0.5 for 50%
 	elasticCIMode         bool    // Special mode for Elastic CI Stack with additional safety checks
@@ -20,6 +21,10 @@ type ScalingCalculator struct {
 	lastMetricsTimestamp time.Time
 	lastAgentCount       int64
 	lastInstanceCount    int64
+
+	// Tracks when the current uninterrupted run of ScheduledJobs>0 began.
+	// Zero value means there is no current backlog.
+	backlogSeenAt time.Time
 }
 
 func (sc *ScalingCalculator) perInstance(count int64) int64 {
@@ -97,13 +102,32 @@ func (sc *ScalingCalculator) DesiredCount(metrics *buildkite.AgentMetrics, asg *
 		log.Printf("↳ 🧮 Agent availability: %.2f%% (%d/%d)", currentAvailability*100, actualAgents, expectedAgents)
 	}
 
-	// Calculate agents required for workload
-	agentsRequired := metrics.ScheduledJobs
+	// Apply the backlog-delay gate: suppress the ScheduledJobs term until the
+	// backlog has persisted continuously for backlogDelay. This avoids briefly
+	// scaling out for sub-minute spikes that a primary fleet absorbs on its own.
+	// Reset to zero clears the gate so the next backlog starts a fresh timer.
+	scheduledForScale := metrics.ScheduledJobs
+	if sc.backlogDelay > 0 {
+		if metrics.ScheduledJobs <= 0 {
+			if !sc.backlogSeenAt.IsZero() {
+				log.Printf("↳ ⏲ Backlog cleared, resetting gate timer")
+			}
+			sc.backlogSeenAt = time.Time{}
+		} else {
+			if sc.backlogSeenAt.IsZero() {
+				sc.backlogSeenAt = time.Now()
+				log.Printf("↳ ⏲ Backlog observed (%d scheduled); gating scale-out for %s", metrics.ScheduledJobs, sc.backlogDelay)
+			}
+			if elapsed := time.Since(sc.backlogSeenAt); elapsed < sc.backlogDelay {
+				remaining := sc.backlogDelay - elapsed
+				log.Printf("↳ ⏲ Backlog gate active (%s remaining); suppressing %d scheduled jobs", remaining.Round(time.Second), metrics.ScheduledJobs)
+				scheduledForScale = 0
+			}
+		}
+	}
 
-	// scheduledJobsOnly drops the RunningJobs term entirely. This is required
-	// for hybrid setups where another fleet on the same queue handles the
-	// baseline running load, so this scaler must only react to genuinely
-	// unhandled (Scheduled) work.
+	agentsRequired := scheduledForScale
+
 	if !sc.scheduledJobsOnly {
 		// If waiting jobs are greater than running jobs then optionally
 		// use waiting jobs for scaling so that we have instances booted

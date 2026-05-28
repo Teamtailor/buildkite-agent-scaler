@@ -22,6 +22,11 @@ var (
 	lastScaleMu               sync.Mutex
 	lastScaleTimesFetched     bool
 	lastScaleIn, lastScaleOut time.Time
+
+	// Tracks when the current uninterrupted run of ScheduledJobs>0 began.
+	// Persisted across warm Lambda invocations so the backlog-delay gate
+	// keeps its timer across Handler restarts; resets on cold start.
+	lastBacklogSeenAt time.Time
 )
 
 func main() {
@@ -72,6 +77,7 @@ func Handler(ctx context.Context, evt json.RawMessage) (string, error) {
 	scaleOnlyAfterAllEvent := EnvBool("SCALE_ONLY_AFTER_ALL_EVENT")
 	includeWaiting := EnvBool("INCLUDE_WAITING")
 	scheduledJobsOnly := EnvBool("SCHEDULED_JOBS_ONLY")
+	backlogDelay := EnvDuration("SCHEDULED_JOBS_BACKLOG_DELAY", 0)
 	instanceBuffer := EnvInt("INSTANCE_BUFFER", 0)
 	maxDescribeScalingActivitiesPages := EnvInt("MAX_DESCRIBE_SCALING_ACTIVITIES_PAGES", -1)
 	availabilityThreshold := EnvFloat("AVAILABILITY_THRESHOLD", 0.5) // Default to 50%
@@ -173,6 +179,8 @@ func Handler(ctx context.Context, evt json.RawMessage) (string, error) {
 		AgentsPerInstance:    agentsPerInstance,
 		IncludeWaiting:       includeWaiting,
 		ScheduledJobsOnly:    scheduledJobsOnly,
+		BacklogDelay:         backlogDelay,
+		LastBacklogSeenAt:    lastBacklogSeenAt,
 		ScaleInParams: scaler.ScaleParams{
 			CooldownPeriod: scaleInCooldownPeriod,
 			Factor:         scaleInFactor,
@@ -215,6 +223,7 @@ func Handler(ctx context.Context, evt json.RawMessage) (string, error) {
 		// Persist the times back into the global state
 		lastScaleIn = scaler.LastScaleIn()
 		lastScaleOut = scaler.LastScaleOut()
+		lastBacklogSeenAt = scaler.LastBacklogSeenAt()
 
 		logMsg := "Waiting for LAMBDA_INTERVAL (%v)"
 		if timeout != nil {

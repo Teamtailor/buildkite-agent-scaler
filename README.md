@@ -16,6 +16,14 @@ same Buildkite queue handles the baseline running load (e.g. Hetzner bare-metal
 agents plus AWS overflow); without this flag, the queue-wide `RunningJobs` count
 would drive the overflow ASG to its max whenever the primary fleet is busy.
 
+It also adds **`SCHEDULED_JOBS_BACKLOG_DELAY`** (env var) / **`-backlog-delay`**
+(CLI flag, a Go duration like `90s` or `2m`). When set to a non-zero value the
+scaler suppresses the `ScheduledJobs` term of the scale-out calculation until
+`ScheduledJobs` has been positive continuously for that long. This avoids briefly
+scaling out a slow-to-boot fleet for sub-minute backlog spikes that the primary
+fleet absorbs on its own. Any drop of `ScheduledJobs` back to zero resets the
+timer.
+
 Default behaviour is unchanged — opting in requires explicitly setting the flag.
 
 ### Building and uploading from a dev machine

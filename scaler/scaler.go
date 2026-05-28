@@ -31,7 +31,9 @@ type Params struct {
 	PublishCloudWatchMetrics       bool
 	DryRun                         bool
 	IncludeWaiting                 bool
-	ScheduledJobsOnly              bool // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
+	ScheduledJobsOnly              bool          // Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)
+	BacklogDelay                   time.Duration // If > 0, suppress the ScheduledJobs term until the backlog has persisted this long
+	LastBacklogSeenAt              time.Time     // Initial value for the backlog gate timer, used to preserve state across warm Lambda invocations
 	ScaleInParams                  ScaleParams
 	ScaleOutParams                 ScaleParams
 	InstanceBuffer                 int
@@ -91,10 +93,12 @@ func NewScaler(client *buildkite.Client, cfg aws.Config, params Params) (*Scaler
 	scaler.scaling = ScalingCalculator{
 		includeWaiting:        params.IncludeWaiting,
 		scheduledJobsOnly:     params.ScheduledJobsOnly,
+		backlogDelay:          params.BacklogDelay,
 		agentsPerInstance:     params.AgentsPerInstance,
 		availabilityThreshold: params.AvailabilityThreshold,
 		elasticCIMode:         params.ElasticCIMode,
 		maxInstanceCap:        params.MaxInstanceCap,
+		backlogSeenAt:         params.LastBacklogSeenAt,
 	}
 
 	if params.DryRun {
@@ -145,6 +149,10 @@ func (s *Scaler) LastScaleIn() time.Time {
 
 func (s *Scaler) LastScaleOut() time.Time {
 	return s.scaleOutParams.LastEvent
+}
+
+func (s *Scaler) LastBacklogSeenAt() time.Time {
+	return s.scaling.backlogSeenAt
 }
 
 func (s *Scaler) Run(ctx context.Context) (time.Duration, error) {
