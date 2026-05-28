@@ -24,6 +24,7 @@ func main() {
 		buildkiteAgentToken    = flag.String("agent-token", "", "A buildkite agent registration token")
 		includeWaiting         = flag.Bool("include-waiting", false, "Whether to include jobs behind a wait step for scaling")
 		scheduledJobsOnly      = flag.Bool("scheduled-jobs-only", false, "Drop the RunningJobs term; only scale for ScheduledJobs (hybrid-fleet support)")
+		backlogDelay           = flag.Duration("backlog-delay", 0, "If > 0, suppress the ScheduledJobs term until the backlog has persisted this long")
 
 		// scale in/out params
 		scaleInFactor    = flag.Float64("scale-in-factor", 1.0, "A factor to apply to scale ins")
@@ -67,6 +68,7 @@ func main() {
 		DryRun:                   *dryRun,
 		IncludeWaiting:           *includeWaiting,
 		ScheduledJobsOnly:        *scheduledJobsOnly,
+		BacklogDelay:             *backlogDelay,
 		ScaleInParams: scaler.ScaleParams{
 			Factor:         *scaleInFactor,
 			CooldownPeriod: *scaleInCooldown,
